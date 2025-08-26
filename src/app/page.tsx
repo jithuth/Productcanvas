@@ -8,15 +8,19 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Upload, Sparkles, Download, Wand2, X } from 'lucide-react';
+import { Upload, Sparkles, Download, Wand2, X, Lightbulb } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import { useToast } from '@/hooks/use-toast';
 import { generateBackground } from '@/ai/flows/generate-background';
+import { generatePromptSuggestions } from '@/ai/flows/generate-prompt-suggestions';
+
 
 export default function Home() {
   const [productImage, setProductImage] = useState<string | null>(null);
   const [productImageName, setProductImageName] = useState<string>('');
   const [backgroundPrompt, setBackgroundPrompt] = useState<string>('A professional studio background, minimalist, with soft lighting');
+  const [promptSuggestions, setPromptSuggestions] = useState<string[]>([]);
+  const [isSuggesting, setIsSuggesting] = useState(false);
   const [compositeImage, setCompositeImage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<string>('viewer');
@@ -30,11 +34,27 @@ export default function Home() {
       handleReset();
       const reader = new FileReader();
       reader.onload = (e) => {
-        setProductImage(e.target?.result as string);
+        const dataUri = e.target?.result as string;
+        setProductImage(dataUri);
         setProductImageName(file.name);
         setActiveTab('original');
+        handleGenerateSuggestions(dataUri);
       };
       reader.readAsDataURL(file);
+    }
+  };
+
+  const handleGenerateSuggestions = async (image: string) => {
+    setIsSuggesting(true);
+    setPromptSuggestions([]);
+    try {
+      const result = await generatePromptSuggestions({ productPhotoDataUri: image });
+      setPromptSuggestions(result.suggestions);
+    } catch (error) {
+      console.error(error);
+      toast({ variant: 'destructive', title: 'Suggestion Failed', description: 'Could not generate prompt suggestions.' });
+    } finally {
+      setIsSuggesting(false);
     }
   };
 
@@ -72,13 +92,14 @@ export default function Home() {
     setProductImage(null);
     setProductImageName('');
     setCompositeImage(null);
+    setPromptSuggestions([]);
     setActiveTab('viewer');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
   };
 
-  const isProcessing = isLoading;
+  const isProcessing = isLoading || isSuggesting;
 
   return (
     <div className="flex flex-col min-h-screen bg-background font-body">
@@ -131,6 +152,24 @@ export default function Home() {
                     rows={4}
                     disabled={!productImage}
                   />
+                  <div className="space-y-2 pt-2">
+                    {isSuggesting && (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Spinner className="h-4 w-4" />
+                        <span>Generating ideas...</span>
+                      </div>
+                    )}
+                    {promptSuggestions.length > 0 && (
+                      <div className="flex flex-col gap-2">
+                        <Label className="text-xs text-muted-foreground flex items-center gap-1.5"><Lightbulb className="h-3 w-3" /> Suggestions</Label>
+                        {promptSuggestions.map((suggestion, index) => (
+                          <Button key={index} variant="outline" size="sm" className="h-auto text-wrap text-left" onClick={() => setBackgroundPrompt(suggestion)}>
+                            {suggestion}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </CardContent>
               <CardFooter className="flex flex-col gap-3">
@@ -157,7 +196,7 @@ export default function Home() {
               <Card className="mt-4 relative overflow-hidden">
                 <CardContent className="p-0">
                   <div className="aspect-square relative bg-muted/30">
-                    {isProcessing && (
+                    {isProcessing && !compositeImage && (
                       <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/80 backdrop-blur-sm gap-4">
                         <Spinner className="h-10 w-10 text-primary"/>
                         <p className="text-lg font-medium text-foreground">Generating AI image...</p>
