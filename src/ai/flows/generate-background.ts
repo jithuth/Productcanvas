@@ -1,9 +1,10 @@
 'use server';
 
 /**
- * @fileOverview An AI agent that generates a background for a product image based on a text prompt.
+ * @fileOverview An AI agent that generates a new background for a product image,
+ * segments the product, and places it on the new background.
  *
- * - generateBackground - A function that handles the background generation process.
+ * - generateBackground - A function that handles the background generation and composition process.
  * - GenerateBackgroundInput - The input type for the generateBackground function.
  * - GenerateBackgroundOutput - The return type for the generateBackground function.
  */
@@ -22,10 +23,10 @@ const GenerateBackgroundInputSchema = z.object({
 export type GenerateBackgroundInput = z.infer<typeof GenerateBackgroundInputSchema>;
 
 const GenerateBackgroundOutputSchema = z.object({
-  generatedBackgroundDataUri: z
+  compositeImage: z
     .string()
     .describe(
-      'The generated background image as a data URI, including MIME type and Base64 encoding.'
+      'The composite image with the product on the new background as a data URI, including MIME type and Base64 encoding.'
     ),
 });
 export type GenerateBackgroundOutput = z.infer<typeof GenerateBackgroundOutputSchema>;
@@ -33,19 +34,6 @@ export type GenerateBackgroundOutput = z.infer<typeof GenerateBackgroundOutputSc
 export async function generateBackground(input: GenerateBackgroundInput): Promise<GenerateBackgroundOutput> {
   return generateBackgroundFlow(input);
 }
-
-const generateBackgroundPrompt = ai.definePrompt({
-  name: 'generateBackgroundPrompt',
-  input: {schema: GenerateBackgroundInputSchema},
-  output: {schema: GenerateBackgroundOutputSchema},
-  prompt: `Generate a background image based on the following prompt for the product image provided.
-
-Product Image: {{media url=productPhotoDataUri}}
-Background Prompt: {{{backgroundPrompt}}}
-
-Ensure the generated background seamlessly integrates with the product image.
-`, // Ensure that the prompt is well structured, especially for media files.
-});
 
 const generateBackgroundFlow = ai.defineFlow(
   {
@@ -59,13 +47,16 @@ const generateBackgroundFlow = ai.defineFlow(
       prompt: [
         {media: {url: input.productPhotoDataUri}},
         {
-          text: `Generate a new background for this product image based on the following prompt: ${input.backgroundPrompt}`,
+          text: `Identify the main product in the image. Generate a new background for this product based on the following prompt: "${input.backgroundPrompt}". Place the segmented product onto the newly generated background to create a final composite image.`,
         },
       ],
       config: {
         responseModalities: ['TEXT', 'IMAGE'],
       },
     });
-    return {generatedBackgroundDataUri: media.url!};
+    if (!media?.url) {
+      throw new Error('Image generation failed');
+    }
+    return {compositeImage: media.url};
   }
 );
