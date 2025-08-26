@@ -55,8 +55,16 @@ const generateBackgroundFlow = ai.defineFlow(
   },
   async input => {
     const {media} = await ai.generate({
-      model: 'googleai/imagen-4.0-fast-generate-001',
-      prompt: `Generate a background image based on the following prompt: ${input.backgroundPrompt}. The background will be used for a product image.`, // Do not include `input.productPhotoDataUri` here as it is not an image-to-image request.
+      model: 'googleai/gemini-2.0-flash-preview-image-generation',
+      prompt: [
+        {media: {url: input.productPhotoDataUri}},
+        {
+          text: `Generate a new background for this product image based on the following prompt: ${input.backgroundPrompt}`,
+        },
+      ],
+      config: {
+        responseModalities: ['TEXT', 'IMAGE'],
+      },
     });
     return {generatedBackgroundDataUri: media.url!};
   }
